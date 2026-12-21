@@ -1,0 +1,43 @@
+name: Android
+
+on:
+  push:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Tests unitaires et APK de debug
+        run: |
+          set -o pipefail
+          gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+      - name: APK release (minifié)
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --no-daemon --console=plain 2>&1 | tee -a build.log
+      - name: Résumé des erreurs (annotations lisibles sans connexion)
+        if: failure()
+        run: |
+          grep -E '^e: |error:|FAILED|What went wrong|ERROR:' -A1 build.log | head -40 | while IFS= read -r l; do
+            echo "::error::$(echo "$l" | cut -c1-400)"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NFLPredictions-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NFLPredictions-release-apk
+          path: app/build/outputs/apk/release/*.apk
